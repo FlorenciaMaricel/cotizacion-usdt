@@ -43,7 +43,7 @@
 <script>
 const ADS_COUNT = 20;
 const COMMISSION = 0.013;
-const API = "https://www.binance.com/bapi/c2c/v1/public/c2c/agent/ad-list?fiat=ARS&asset=USDT&tradeType=BUY&limit=" + ADS_COUNT;
+const API = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search";
 const formatter = new Intl.NumberFormat("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
 function money(n){return "$"+formatter.format(n)}
 function extractAds(json){
@@ -55,30 +55,59 @@ function extractAds(json){
   return [];
 }
 async function loadPrice(){
-  const status=document.getElementById("status");
-  status.className="status";
-  status.innerHTML='<span class="dot"></span>Actualizando desde Binance P2P…';
-  try{
-    const response=await fetch(API,{cache:"no-store"});
-    if(!response.ok) throw new Error("Binance respondió con estado "+response.status);
-    const json=await response.json();
-    const ads=extractAds(json);
-    const prices=ads
-      .map(x=>Number(x?.price ?? x?.adv?.price ?? x?.referencePrice))
-      .filter(n=>Number.isFinite(n)&&n>0)
-      .slice(0,ADS_COUNT);
-    if(!prices.length) throw new Error("No se encontró un precio en la respuesta de Binance.");
-    // Promedio de los anuncios de la primera página (hasta 20) + comisión del 1,3 %.
-    const base=prices.reduce((a,b)=>a+b,0)/prices.length;
-    const final=Math.round(base*(1+COMMISSION)*100)/100;
-    document.getElementById("base").textContent=money(base);
-    document.getElementById("count").textContent=prices.length+" de "+ADS_COUNT;
-    document.getElementById("final").textContent=money(final);
-    document.getElementById("finalSmall").textContent=money(final);
-    status.innerHTML='<span class="dot"></span>Actualizado: '+new Date().toLocaleString("es-AR");
-  }catch(error){
-    status.className="status error";
-    status.textContent="No se pudo actualizar automáticamente. "+error.message+" Probá nuevamente en unos segundos.";
+  const status = document.getElementById("status");
+
+  status.className = "status";
+  status.textContent = "Consultando Binance P2P...";
+
+  try {
+    const response = await fetch(API, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "clienttype": "web"
+      },
+      body: JSON.stringify({
+        page: 1,
+        rows: ADS_COUNT,
+        asset: "USDT",
+        fiat: "ARS",
+        tradeType: "BUY",
+        payTypes: [],
+        publisherType: null
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error("Error al consultar Binance: " + response.status);
+    }
+
+    const json = await response.json();
+    const ads = Array.isArray(json.data) ? json.data : [];
+
+    const prices = ads
+      .map(ad => Number(ad.adv.price))
+      .filter(price => Number.isFinite(price) && price > 0)
+      .slice(0, ADS_COUNT);
+
+    if (prices.length !== ADS_COUNT) {
+      throw new Error("No se encontraron los 10 anuncios.");
+    }
+
+    const base = prices.reduce((a, b) => a + b, 0) / prices.length;
+
+    const final = Math.round(base * 1.013 * 100) / 100;
+
+    document.getElementById("base").textContent = money(base);
+    document.getElementById("count").textContent = prices.length;
+    document.getElementById("final").textContent = money(final);
+    document.getElementById("finalSmall").textContent = money(final);
+
+    status.textContent = "Actualizado: " + new Date().toLocaleString("es-AR");
+
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = "Error: " + error.message;
   }
 }
 loadPrice();
