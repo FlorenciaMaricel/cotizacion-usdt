@@ -29,18 +29,21 @@
   <div class="eyebrow">Cotización de referencia</div>
   <h1>USDT / Peso argentino</h1>
   <div class="muted" style="font-size:13px">Tu cotización final</div>
-  <div class="price" id="final">$1.758,56</div>
+  <div class="price" id="final">—</div>
   <div class="unit">ARS por 1 USDT</div>
   <div class="line"></div>
-  <div class="row"><span class="muted">Precio de referencia Binance P2P</span><b id="base">$1.735,50</b></div>
+  <div class="row"><span class="muted">Promedio Binance P2P (primera página)</span><b id="base">—</b></div>
+  <div class="row"><span class="muted">Anuncios utilizados</span><b id="count">—</b></div>
   <div class="row"><span class="muted">Comisión aplicada</span><b>+1,3 %</b></div>
-  <div class="row strong"><span>Cotización final</span><span id="finalSmall">$1.758,56</span></div>
-  <div class="status" id="status"><span class="dot"></span>Referencia inicial informada: $1.735,50. Consultando actualización automática…</div>
+  <div class="row strong"><span>Cotización final</span><span id="finalSmall">—</span></div>
+  <div class="status" id="status"><span class="dot"></span>Consultando Binance P2P…</div>
   <button onclick="loadPrice()">Actualizar cotización</button>
-  <div class="foot">Precio de referencia sujeto a disponibilidad y condiciones del mercado P2P. Se actualiza automáticamente cada 30 segundos.</div>
+  <div class="foot">Cotización calculada como el promedio de los anuncios de la primera página de Binance P2P (Comprar USDT) más 1,3 %. Sujeta a disponibilidad y condiciones del mercado P2P. Se actualiza automáticamente cada 30 segundos.</div>
 </main>
 <script>
-const API = "https://www.binance.com/bapi/c2c/v1/public/c2c/agent/ad-list?fiat=ARS&asset=USDT&tradeType=SELL&limit=20";
+const ADS_COUNT = 20;
+const COMMISSION = 0.013;
+const API = "https://www.binance.com/bapi/c2c/v1/public/c2c/agent/ad-list?fiat=ARS&asset=USDT&tradeType=BUY&limit=" + ADS_COUNT;
 const formatter = new Intl.NumberFormat("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
 function money(n){return "$"+formatter.format(n)}
 function extractAds(json){
@@ -60,12 +63,16 @@ async function loadPrice(){
     if(!response.ok) throw new Error("Binance respondió con estado "+response.status);
     const json=await response.json();
     const ads=extractAds(json);
-    const prices=ads.map(x=>Number(x?.price ?? x?.adv?.price ?? x?.referencePrice)).filter(n=>Number.isFinite(n)&&n>0);
+    const prices=ads
+      .map(x=>Number(x?.price ?? x?.adv?.price ?? x?.referencePrice))
+      .filter(n=>Number.isFinite(n)&&n>0)
+      .slice(0,ADS_COUNT);
     if(!prices.length) throw new Error("No se encontró un precio en la respuesta de Binance.");
-    // Para vender USDT, se toma el mejor precio comprador disponible (el mayor).
-    const base=Math.max(...prices);
-    const final=Math.round(base*1.013*100)/100;
+    // Promedio de los anuncios de la primera página (hasta 20) + comisión del 1,3 %.
+    const base=prices.reduce((a,b)=>a+b,0)/prices.length;
+    const final=Math.round(base*(1+COMMISSION)*100)/100;
     document.getElementById("base").textContent=money(base);
+    document.getElementById("count").textContent=prices.length+" de "+ADS_COUNT;
     document.getElementById("final").textContent=money(final);
     document.getElementById("finalSmall").textContent=money(final);
     status.innerHTML='<span class="dot"></span>Actualizado: '+new Date().toLocaleString("es-AR");
