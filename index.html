@@ -43,9 +43,12 @@
 <script>
 const ADS_COUNT = 20;
 const COMMISSION = 0.013;
-const API = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search";
+const BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search";
+const API = "https://corsproxy.io/?" + encodeURIComponent(BINANCE_URL);
 const formatter = new Intl.NumberFormat("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
-function money(n){return "$"+formatter.format(n)}
+
+function money(n){return "$" + formatter.format(n)}
+
 function extractAds(json){
   if(Array.isArray(json)) return json;
   if(Array.isArray(json?.data)) return json.data;
@@ -54,11 +57,11 @@ function extractAds(json){
   if(Array.isArray(json?.data?.ads)) return json.data.ads;
   return [];
 }
+
 async function loadPrice(){
   const status = document.getElementById("status");
-
   status.className = "status";
-  status.textContent = "Consultando Binance P2P...";
+  status.innerHTML = '<span class="dot"></span>Consultando Binance P2P…';
 
   try {
     const response = await fetch(API, {
@@ -83,35 +86,35 @@ async function loadPrice(){
     }
 
     const json = await response.json();
-    const ads = Array.isArray(json.data) ? json.data : [];
+    const ads = extractAds(json);
 
     const prices = ads
-      .map(ad => Number(ad.adv.price))
+      .map(ad => Number(ad?.adv?.price))
       .filter(price => Number.isFinite(price) && price > 0)
       .slice(0, ADS_COUNT);
 
-    if (prices.length !== ADS_COUNT) {
-      throw new Error("No se encontraron los 10 anuncios.");
+    if (prices.length === 0) {
+      throw new Error("No se encontraron anuncios válidos.");
     }
 
     const base = prices.reduce((a, b) => a + b, 0) / prices.length;
-
-    const final = Math.round(base * 1.013 * 100) / 100;
+    const final = Math.round(base * (1 + COMMISSION) * 100) / 100;
 
     document.getElementById("base").textContent = money(base);
     document.getElementById("count").textContent = prices.length;
     document.getElementById("final").textContent = money(final);
     document.getElementById("finalSmall").textContent = money(final);
 
-    status.textContent = "Actualizado: " + new Date().toLocaleString("es-AR");
+    status.innerHTML = '<span class="dot"></span>Actualizado: ' + new Date().toLocaleString("es-AR");
 
   } catch (error) {
     status.className = "status error";
     status.textContent = "Error: " + error.message;
   }
 }
+
 loadPrice();
-setInterval(loadPrice,30000);
+setInterval(loadPrice, 30000);
 </script>
 </body>
 </html>
