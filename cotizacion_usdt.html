@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Cotización USDT</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:#f3f4f6;color:#111827;font-family:Arial,Helvetica,sans-serif}
+  .card{width:min(100%,440px);background:#fff;border:1px solid #e5e7eb;border-radius:22px;padding:30px 25px;box-shadow:0 12px 35px rgba(17,24,39,.08)}
+  .eyebrow{font-size:12px;letter-spacing:.13em;font-weight:700;color:#6b7280;text-transform:uppercase}
+  h1{font-size:23px;margin:10px 0 26px}
+  .price{font-size:clamp(38px,11vw,54px);font-weight:800;letter-spacing:-.04em;margin:8px 0;color:#111827}
+  .unit{font-size:14px;color:#6b7280;margin-top:0}
+  .line{height:1px;background:#e5e7eb;margin:24px 0}
+  .row{display:flex;justify-content:space-between;gap:12px;margin:13px 0;font-size:14px}
+  .muted{color:#6b7280}
+  .strong{font-weight:700}
+  .status{font-size:12px;color:#6b7280;margin-top:22px;line-height:1.5}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#16a34a;margin-right:7px}
+  .error{color:#b45309}
+  button{width:100%;border:0;border-radius:12px;background:#111827;color:white;padding:13px;font-size:14px;font-weight:700;margin-top:20px;cursor:pointer}
+  .foot{font-size:11px;color:#9ca3af;text-align:center;margin-top:17px;line-height:1.5}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="eyebrow">Cotización de referencia</div>
+  <h1>USDT / Peso argentino</h1>
+  <div class="muted" style="font-size:13px">Tu cotización final</div>
+  <div class="price" id="final">$1.758,56</div>
+  <div class="unit">ARS por 1 USDT</div>
+  <div class="line"></div>
+  <div class="row"><span class="muted">Precio de referencia Binance P2P</span><b id="base">$1.735,50</b></div>
+  <div class="row"><span class="muted">Comisión aplicada</span><b>+1,3 %</b></div>
+  <div class="row strong"><span>Cotización final</span><span id="finalSmall">$1.758,56</span></div>
+  <div class="status" id="status"><span class="dot"></span>Referencia inicial informada: $1.735,50. Consultando actualización automática…</div>
+  <button onclick="loadPrice()">Actualizar cotización</button>
+  <div class="foot">Precio de referencia sujeto a disponibilidad y condiciones del mercado P2P. Se actualiza automáticamente cada 30 segundos.</div>
+</main>
+<script>
+const API = "https://www.binance.com/bapi/c2c/v1/public/c2c/agent/ad-list?fiat=ARS&asset=USDT&tradeType=SELL&limit=20";
+const formatter = new Intl.NumberFormat("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
+function money(n){return "$"+formatter.format(n)}
+function extractAds(json){
+  if(Array.isArray(json)) return json;
+  if(Array.isArray(json?.data)) return json.data;
+  if(Array.isArray(json?.data?.data)) return json.data.data;
+  if(Array.isArray(json?.data?.list)) return json.data.list;
+  if(Array.isArray(json?.data?.ads)) return json.data.ads;
+  return [];
+}
+async function loadPrice(){
+  const status=document.getElementById("status");
+  status.className="status";
+  status.innerHTML='<span class="dot"></span>Actualizando desde Binance P2P…';
+  try{
+    const response=await fetch(API,{cache:"no-store"});
+    if(!response.ok) throw new Error("Binance respondió con estado "+response.status);
+    const json=await response.json();
+    const ads=extractAds(json);
+    const prices=ads.map(x=>Number(x?.price ?? x?.adv?.price ?? x?.referencePrice)).filter(n=>Number.isFinite(n)&&n>0);
+    if(!prices.length) throw new Error("No se encontró un precio en la respuesta de Binance.");
+    // Para vender USDT, se toma el mejor precio comprador disponible (el mayor).
+    const base=Math.max(...prices);
+    const final=Math.round(base*1.013*100)/100;
+    document.getElementById("base").textContent=money(base);
+    document.getElementById("final").textContent=money(final);
+    document.getElementById("finalSmall").textContent=money(final);
+    status.innerHTML='<span class="dot"></span>Actualizado: '+new Date().toLocaleString("es-AR");
+  }catch(error){
+    status.className="status error";
+    status.textContent="No se pudo actualizar automáticamente. "+error.message+" Probá nuevamente en unos segundos.";
+  }
+}
+loadPrice();
+setInterval(loadPrice,30000);
+</script>
+</body>
+</html>
